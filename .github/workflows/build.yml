@@ -1,0 +1,91 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Read version from csproj
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content -Raw -Encoding UTF8 'src/KillGames/KillGames.csproj'
+          $version = ($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = '1.0.0' }
+          "version=$($version.Trim())" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $version"
+
+      - name: Publish single-file exe
+        run: dotnet publish src/KillGames/KillGames.csproj -c Release -o publish --nologo
+
+      - name: Package release files
+        shell: pwsh
+        run: |
+          $exe = 'publish/RuntimeBrokerMonitor.exe'
+          if (-not (Test-Path $exe)) { throw 'RuntimeBrokerMonitor.exe was not produced' }
+          Copy-Item $exe 'KillGames.exe' -Force
+          Compress-Archive -Path 'KillGames.exe' -DestinationPath 'KillGames-win-x64.zip' -Force
+
+          $exeHash = (Get-FileHash 'KillGames.exe' -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash 'KillGames-win-x64.zip' -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$exeHash  KillGames.exe",
+            "$zipHash  KillGames-win-x64.zip"
+          ) | Set-Content -Encoding ascii 'SHA256SUMS.txt'
+
+          Get-Content 'SHA256SUMS.txt'
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KillGames-win-x64
+          path: |
+            KillGames.exe
+            KillGames-win-x64.zip
+            SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: KillGames v${{ steps.version.outputs.version }}
+          body: |
+            ## KillGames v${{ steps.version.outputs.version }}
+
+            Windows 浏览器游戏自律工具：开机静默自启动，检测到浏览器打开在线游戏网站时按次数处置。
+
+            ### 下载
+            - `KillGames.exe`：单文件免安装，下载后直接双击（无窗口）。
+            - `KillGames-win-x64.zip`：同上，压缩包版本。
+            - `SHA256SUMS.txt`：文件校验值。
+
+            ### 处置规则（本次开机累计）
+            1. 第 1 次：系统音量拉到最大并保持 10 秒，随后关闭浏览器并恢复原音量。
+            2. 第 2 次：立即关闭浏览器。
+            3. 第 3 次：立即重启电脑。
+
+            ### 唤出与退出
+            长按 `Alt + Shift + K` 约 1.2 秒打开控制窗口；`Esc` 或关闭按钮仅隐藏；点击“关闭并退出（解除自启动）”才会停用并移除自启动。
+
+            > 系统要求：Windows 10/11 x64。因隐藏自启动、进程伪装及强制处置行为，杀毒软件可能误报，请确认信任后添加排除项。详见仓库 README。
+          files: |
+            KillGames.exe
+            KillGames-win-x64.zip
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
