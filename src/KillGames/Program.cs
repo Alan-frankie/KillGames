@@ -72,6 +72,9 @@ internal static class Program
 
             AutostartManager.EnsureRegistered(paths);
 
+            // 若程序以管理员身份运行且尚无排除项标记，静默尝试添加 Defender 排除项；普通权限不弹 UAC。
+            DefenderExclusionManager.TryAddSilently(paths);
+
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

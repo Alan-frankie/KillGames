@@ -42,6 +42,10 @@ internal static class Installer
 
             AutostartStatus status = AutostartManager.EnsureRegistered(paths);
             Logger.Info($"自启动注册结果: Run={status.RunKeyOk}, ScheduledTask={status.TaskOk}");
+
+            // 仅当本次安装是以管理员身份运行时才会实际执行；普通权限下静默跳过，不影响安装。
+            DefenderExclusionManager.TryAddSilently(paths, Environment.ProcessPath);
+
             return status.Any;
         }
         catch (Exception ex)

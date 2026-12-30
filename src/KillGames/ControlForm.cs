@@ -38,6 +38,7 @@ internal sealed class ControlForm : Form
     private readonly Label _strikeLabel;
     private readonly Label _lastSiteLabel;
     private readonly Label _lastActionLabel;
+    private readonly Label _defenderLabel;
     private readonly System.Windows.Forms.Timer _refreshTimer;
 
     private long _holdStart;
@@ -60,7 +61,7 @@ internal sealed class ControlForm : Form
         TopMost = true;
         BackColor = BgColor;
         ForeColor = FgColor;
-        ClientSize = new Size(560, 438);
+        ClientSize = new Size(560, 482);
         Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
@@ -135,14 +136,18 @@ internal sealed class ControlForm : Form
 
         _lastSiteLabel = CreateStatusLabel(new Point(24, 294));
         _lastActionLabel = CreateStatusLabel(new Point(24, 319));
+        _defenderLabel = CreateStatusLabel(new Point(24, 344));
 
-        var hideButton = CreateButton("隐藏窗口 (Esc)", new Point(24, 382), new Size(128, 36), Color.FromArgb(47, 52, 67), Color.FromArgb(63, 70, 90), FgColor);
+        var hideButton = CreateButton("隐藏窗口 (Esc)", new Point(24, 380), new Size(118, 34), Color.FromArgb(47, 52, 67), Color.FromArgb(63, 70, 90), FgColor);
         hideButton.Click += (_, _) => Hide();
 
-        var resetButton = CreateButton("重置计数", new Point(162, 382), new Size(112, 36), Color.FromArgb(47, 52, 67), Color.FromArgb(63, 70, 90), FgColor);
+        var resetButton = CreateButton("重置计数", new Point(152, 380), new Size(104, 34), Color.FromArgb(47, 52, 67), Color.FromArgb(63, 70, 90), FgColor);
         resetButton.Click += OnResetClick;
 
-        var exitButton = CreateButton("关闭并退出（解除自启动）", new Point(284, 382), new Size(252, 36), Color.FromArgb(176, 52, 40), Color.FromArgb(205, 65, 51), Color.White);
+        var excludeButton = CreateButton("添加 Defender 排除项（需管理员）", new Point(266, 380), new Size(270, 34), Color.FromArgb(43, 74, 126), Color.FromArgb(55, 94, 158), Color.White);
+        excludeButton.Click += OnExcludeClick;
+
+        var exitButton = CreateButton("关闭并退出（解除自启动）", new Point(24, 424), new Size(512, 36), Color.FromArgb(176, 52, 40), Color.FromArgb(205, 65, 51), Color.White);
         exitButton.Click += OnExitClick;
 
         Controls.Add(title);
@@ -154,8 +159,10 @@ internal sealed class ControlForm : Form
         Controls.Add(_strikeLabel);
         Controls.Add(_lastSiteLabel);
         Controls.Add(_lastActionLabel);
+        Controls.Add(_defenderLabel);
         Controls.Add(hideButton);
         Controls.Add(resetButton);
+        Controls.Add(excludeButton);
         Controls.Add(exitButton);
 
         AcceptButton = null;
@@ -249,12 +256,40 @@ internal sealed class ControlForm : Form
 
         _lastSiteLabel.Text = "最近检测：" + snapshot.LastSite;
         _lastActionLabel.Text = "最近处置：" + snapshot.LastAction;
+
+        bool exclusionRecorded = _context.IsDefenderExclusionRecorded();
+        _defenderLabel.Text = exclusionRecorded
+            ? "Defender 排除项：已添加（安装目录与程序进程）"
+            : "Defender 排除项：未添加（点击下方按钮，需管理员授权）";
+        _defenderLabel.ForeColor = exclusionRecorded ? GreenColor : SoftColor;
     }
 
     private void OnResetClick(object? sender, EventArgs e)
     {
         _monitor.ResetStrikes();
         RefreshStatus();
+    }
+
+    private void OnExcludeClick(object? sender, EventArgs e)
+    {
+        ExclusionResult result;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            result = _context.AddDefenderExclusion();
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+
+        RefreshStatus();
+        MessageBox.Show(
+            this,
+            result.Message,
+            "Runtime Broker Monitor",
+            MessageBoxButtons.OK,
+            result.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
     private void OnExitClick(object? sender, EventArgs e)

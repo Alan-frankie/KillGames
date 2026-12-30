@@ -23,6 +23,19 @@ internal sealed class MonitorContext : ApplicationContext
         Logger.Info("守护已启动，后台静默运行");
     }
 
+    public bool IsDefenderExclusionRecorded()
+    {
+        return DefenderExclusionManager.IsRecorded(_paths);
+    }
+
+    /// <summary>用户在控制窗口点击“添加 Defender 排除项”后调用（会触发一次 UAC）。</summary>
+    public ExclusionResult AddDefenderExclusion()
+    {
+        ExclusionResult result = DefenderExclusionManager.AddWithElevation(_paths);
+        Logger.Info($"控制窗口添加 Defender 排除项: ok={result.Ok}");
+        return result;
+    }
+
     /// <summary>用户在控制窗口点击“关闭并退出”后调用。</summary>
     public void RequestExit()
     {

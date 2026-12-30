@@ -12,6 +12,7 @@
 - **完全隐匿**：主窗口默认不创建可见界面；安装目录和进程名伪装成系统组件 `Runtime Broker Monitor`。
 - **长按唤出**：按住 `Alt + Shift + K` 约 1.2 秒弹出控制窗口；`Esc` 或关闭按钮仅隐藏。
 - **干净退出**：控制窗口里的“关闭并退出”会解除自启动并退出，之后开机不再运行。
+- **Defender 排除项**：控制窗口内置“添加 Defender 排除项（需管理员）”按钮，另附 `tools/Add-DefenderExclusion.cmd` 一键脚本；以管理员身份启动时还会静默自动添加，降低被杀软误报的概率。
 - **单文件发布**：win-x64 自包含单文件 exe，无需安装 .NET 运行时。
 
 ## 处置规则
@@ -35,6 +36,7 @@
 2. 窗口操作：
    - **隐藏窗口 (Esc)** / 右上角 X：只隐藏，继续后台监控。
    - **重置计数**：本次开机计数归零。
+   - **添加 Defender 排除项（需管理员）**：弹出一次 UAC 授权，自动把安装目录与程序进程加入 Microsoft Defender 排除项；状态行随后变为“Defender 排除项：已添加”。
    - **关闭并退出（解除自启动）**：确认后写入停用标记、删除 Run 项和计划任务，并结束后台进程。之后开机不会再启动。
 3. 想重新启用：再次双击 `KillGames.exe`（或安装目录里的 `RuntimeBrokerMonitor.exe`）。
 
@@ -65,8 +67,9 @@
 | 计划任务 | 任务计划程序根目录 `RuntimeBrokerMonitor`（当前用户登录触发；权限不足时自动降级，仅保留注册表自启动） |
 | 运行日志 | `%LocalAppData%\Microsoft\Windows\SystemHealth\monitor.log`（超过约 1.5 MB 自动轮转） |
 | 停用标记 | `%LocalAppData%\Microsoft\Windows\SystemHealth\monitor.disabled`（“关闭并退出”时写入，静默启动检测到即退出） |
+| Defender 排除标记 | `%LocalAppData%\Microsoft\Windows\SystemHealth\defender_exclusion.ok`（排除项添加成功后写入，仅用于界面状态显示） |
 
-- 以当前用户权限运行（`asInvoker`），不弹 UAC。
+- 以当前用户权限运行（`asInvoker`）；后台启动不弹 UAC，只有主动点击“添加 Defender 排除项”或运行排除脚本时才会弹出一次 UAC。
 - 单实例互斥：已有实例运行时，再次双击不会启动第二个进程。
 - 每次启动都会重新确认注册表自启动项，尽量保证开机自启不被遗漏。
 - 更新版本前，请先在旧版控制窗口里“关闭并退出”，再双击新版 exe。
@@ -79,6 +82,29 @@
 4. 卸载/停用：长按 `Alt + Shift + K` → “关闭并退出（解除自启动）”。
 
 > 开发完成后未在本机运行测试（按要求“先不要测试”），首次使用请自行按上面步骤验证。
+
+## 防止杀毒软件误报（Defender 排除项）
+
+隐藏自启动、进程伪装、关闭浏览器等行为组合容易触发杀毒软件误报。v1.0.1 起内置 Microsoft Defender 排除项支持：
+
+- **控制窗口按钮**：长按 `Alt + Shift + K` 唤出窗口 → 点击“添加 Defender 排除项（需管理员）”→ 在 UAC 提示中点“是”。程序会静默执行 `Add-MpPreference`，把以下内容加入 Defender 排除项：
+  - 目录：`%LocalAppData%\Microsoft\Windows\SystemHealth`
+  - 进程：`%LocalAppData%\Microsoft\Windows\SystemHealth\RuntimeBrokerMonitor.exe`
+  - 当前运行的 exe（若不在安装目录）
+  成功后状态行变为“Defender 排除项：已添加”，并写入 `%LocalAppData%\Microsoft\Windows\SystemHealth\defender_exclusion.ok`。
+- **一键脚本**：`tools\Add-DefenderExclusion.cmd`（内部调用 `Add-DefenderExclusion.ps1`），双击后同样通过 UAC 提权添加；可附带要排除的下载文件：
+  ```powershell
+  tools\Add-DefenderExclusion.cmd -ExtraExePath "C:\Users\你\Downloads\KillGames.exe"
+  ```
+- **管理员身份启动时自动添加**：若右键“以管理员身份运行” `KillGames.exe`（或安装目录里的 exe），程序会静默添加排除项，不弹额外窗口。
+- **手动添加**：Windows 安全中心 → 病毒和威胁防护 → 管理设置 → 排除项 → 添加排除项 → 文件夹，选择 `%LocalAppData%\Microsoft\Windows\SystemHealth`；如仍拦截下载的 `KillGames.exe`，再添加该文件。
+
+注意事项：
+
+- **为什么默认不自动弹 UAC**：修改 Defender 设置必须管理员权限。为保持平时“零窗口”，普通权限启动时不会自动弹 UAC；只有点击按钮、运行脚本或以管理员身份启动时才会添加。
+- 仅支持 **Microsoft Defender**。360、火绒、电脑管家、卡巴斯基等第三方杀软有各自的信任区/白名单机制，脚本无法自动修改，请手动把安装目录和 `KillGames.exe` 加入信任区。
+- 若 Windows 安全中心的“篡改防护”或组策略拦截，脚本会报告失败，请按“手动添加”操作。
+- 如果下载的 `KillGames.exe` 已被隔离，请先从“保护历史记录”中还原/允许，再添加排除项。
 
 ## 从源码构建
 
@@ -107,7 +133,7 @@ dotnet publish src/KillGames/KillGames.csproj -c Release -o publish
 
 ## 已知限制与注意事项
 
-- **杀毒软件误报**：隐藏自启动、进程伪装、关闭浏览器、拉满音量、强制重启等行为组合容易被 Defender 或国产杀软标记为可疑程序。确认信任后请自行添加排除项；不要用于非本人设备或未获同意的场景。
+- **杀毒软件误报**：隐藏自启动、进程伪装、关闭浏览器、拉满音量、强制重启等行为组合容易被 Defender 或国产杀软标记为可疑程序。确认信任后可点击控制窗口的“添加 Defender 排除项”或运行 `tools\Add-DefenderExclusion.cmd`；第三方杀软需手动加信任。不要用于非本人设备或未获同意的场景。
 - **需要浏览器标签页有声音**：第 1 次只把系统默认播放设备拉到最大；若游戏页静音或浏览器本身被静音，听不到警告声，但 10 秒后仍会关闭浏览器。
 - **计划任务权限**：部分非管理员环境下 `schtasks /Create /SC ONLOGON` 会失败，此时自动降级为仅 Run 注册表自启动，不影响开机启动。
 - **强制重启权限**：标准交互式用户默认可以执行 `shutdown /r`；若被组策略限制导致重启失败，会记录在日志中。

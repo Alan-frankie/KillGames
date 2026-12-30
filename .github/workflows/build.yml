@@ -83,7 +83,10 @@ jobs:
             ### 唤出与退出
             长按 `Alt + Shift + K` 约 1.2 秒打开控制窗口；`Esc` 或关闭按钮仅隐藏；点击“关闭并退出（解除自启动）”才会停用并移除自启动。
 
-            > 系统要求：Windows 10/11 x64。因隐藏自启动、进程伪装及强制处置行为，杀毒软件可能误报，请确认信任后添加排除项。详见仓库 README。
+            ### 防止杀软误报
+            控制窗口可一键“添加 Defender 排除项（需管理员）”，仓库 `tools/Add-DefenderExclusion.cmd` 也可独立运行；以管理员身份启动时程序会静默尝试添加 Microsoft Defender 排除项。
+
+            > 系统要求：Windows 10/11 x64。因隐藏自启动、进程伪装及强制处置行为，杀毒软件可能误报；第三方杀软需手动添加信任。详见仓库 README。
           files: |
             KillGames.exe
             KillGames-win-x64.zip
